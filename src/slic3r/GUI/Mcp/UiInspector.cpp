@@ -173,7 +173,25 @@ bool is_default_name(const std::string& name, const wxWindow* w)
     return defaults.count(name) != 0 || name == short_class(w);
 }
 
+// What an icon or a custom-drawn control without a label of its own is called: the first line of its tooltip,
+// but not the "parameter name" line of a setting field, which names the option and not the control.
+wxString tooltip_name(const wxWindow* w)
+{
+    wxString name = w->GetToolTipText().BeforeFirst('\n');
+    if (name.StartsWith(_L("parameter name") + ": "))
+        name.clear();
+    return name;
+}
+
 } // namespace
+
+wxString own_label(wxWindow* w)
+{
+    // Windows gives a window created without a label its name as its text, so a label that is the window's own
+    // default name (a bare panel's "panel") is none.
+    const wxString label = w->GetLabel();
+    return label == w->GetName() && is_default_name(into_u8(label), w) ? wxString() : label;
+}
 
 std::string kind_of(wxWindow* w)
 {
@@ -218,10 +236,11 @@ std::string kind_of(wxWindow* w)
     if (dynamic_cast<wxStaticText*>(w) != nullptr)
         return "label";
     // Custom-drawn controls (Orca's StaticBox family and the like) show a label but have no
-    // class of their own here. Windows gives a window created without a label its name as its text,
-    // so a label that is the window's own default name (a bare panel's "panel") is none.
-    const wxString label = w->GetLabel();
-    if (w->GetChildren().empty() && !label.empty() && !(label == w->GetName() && is_default_name(into_u8(label), w)))
+    // class of their own here.
+    if (w->GetChildren().empty() && !own_label(w).empty())
+        return "control";
+    // An icon (a bitmap, a custom-drawn panel) has no label but a tooltip that names it, and is pressed as any control.
+    if (w->GetChildren().empty() && !tooltip_name(w).Trim().Trim(false).empty())
         return "control";
     return {};
 }
@@ -389,7 +408,7 @@ std::string row_label(wxWindow* w)
     wxWindow*    best    = nullptr;
     int          best_dx = INT_MAX;
     for (wxWindow* sib : parent->GetChildren()) {
-        if (sib == w || !sib->IsShown() || sib->GetLabel().Trim().empty())
+        if (sib == w || !sib->IsShown() || own_label(sib).Trim().empty())
             continue;
         if (dynamic_cast<wxStaticText*>(sib) == nullptr && kind_of(sib) != "control")
             continue;
@@ -438,12 +457,9 @@ std::string label_of(wxWindow* w)
             return l;
     }
     wxString label = w->GetLabel();
-    if (label.Trim().Trim(false).empty() && dynamic_cast<wxStaticText*>(w) == nullptr) {
+    if (own_label(w).Trim().Trim(false).empty() && dynamic_cast<wxStaticText*>(w) == nullptr)
         // Icon buttons say what they do in their tooltip.
-        label = w->GetToolTipText().BeforeFirst('\n');
-        if (label.StartsWith(_L("parameter name") + ": "))
-            label.clear();
-    }
+        label = tooltip_name(w);
     label.Replace("\n", " ");
     return into_u8(wxStripMenuCodes(label));
 }

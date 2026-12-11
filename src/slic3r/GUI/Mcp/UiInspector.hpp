@@ -316,9 +316,11 @@ std::vector<wxWindow*> popups_of(wxWindow* top);
 // read controls through these, so they say the same about each one. UI thread only.
 
 // The role a window plays for an agent: button, checkbox, toggle, radio, combo, choice, spin, text,
-// slider, list, tabs, label, control (a custom-drawn widget that shows a label), canvas, webview,
+// slider, list, tabs, label, control (a custom-drawn widget that shows a label, or an icon that has a tooltip), canvas, webview,
 // dialog, window or popup. Empty for plain containers.
 std::string kind_of(wxWindow* w);
+// The label a window shows itself: its GetLabel(), none for the name Windows gives a window created without one.
+wxString own_label(wxWindow* w);
 // What a control shows: a field's text, a choice's selection, a spin's or slider's number, the end a
 // labelled SwitchButton is on, a web view's URL (redacted). Empty for other windows.
 std::string value_of(wxWindow* w);

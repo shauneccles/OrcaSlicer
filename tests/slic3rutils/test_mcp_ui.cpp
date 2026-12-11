@@ -23,6 +23,7 @@
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/libslic3r.h"
+#include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/ImGuiWrapper.hpp"
 #include "slic3r/GUI/MeshUtils.hpp"
 #include "slic3r/GUI/Mcp/CanvasTarget.hpp"
@@ -41,7 +42,10 @@
 #include <wx/init.h>
 #include <wx/menu.h>
 #include <wx/menuitem.h>
+#include <wx/bitmap.h>
 #include <wx/panel.h>
+#include <wx/statbmp.h>
+#include <wx/textctrl.h>
 #include <wx/window.h>
 
 #include <cmath>
@@ -672,6 +676,58 @@ TEST_CASE("a window inside a pane hidden from automation is hidden, and the pane
         CHECK(hidden_from_automation(pane));
         CHECK_FALSE(hidden_from_automation(sibling));
         CHECK_FALSE(hidden_from_automation(&frame));
+    }
+}
+
+TEST_CASE("an icon with only a tooltip is a control named by its tooltip and a click on it runs its mouse handler", "[Mcp]")
+{
+#if defined(__linux__)
+    if (!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY"))
+        SKIP("This test needs a display (for example, xvfb-run).");
+#endif
+    if (wxTheApp == nullptr)
+        wxApp::SetInstance(new wxApp);
+    wxInitializer init;
+    REQUIRE(init.IsOk());
+    {
+        // The Device tab's camera header: a bitmap and a custom-drawn panel with a tooltip and a mouse handler, in a
+        // row with a field.
+        wxFrame frame(nullptr, wxID_ANY, "main");
+        auto*   panel   = new wxPanel(&frame);
+        auto*   bitmap  = new wxStaticBitmap(panel, wxID_ANY, wxBitmap(16, 16), wxPoint(0, 0), wxSize(16, 16));
+        auto*   item    = new wxPanel(panel, wxID_ANY, wxPoint(20, 0), wxSize(16, 16));
+        auto*   plain   = new wxStaticBitmap(panel, wxID_ANY, wxBitmap(16, 16), wxPoint(40, 0), wxSize(16, 16));
+        auto*   field   = new wxPanel(panel, wxID_ANY, wxPoint(60, 0), wxSize(16, 16));
+        auto*   edit    = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(80, 0), wxSize(40, 16));
+        bitmap->SetToolTip("Switch Camera View\nShows the other camera");
+        item->SetToolTip("Camera Setting");
+        field->SetToolTip(_L("parameter name") + ": layer_height");
+
+        CHECK(kind_of(bitmap) == "control");
+        CHECK(label_of(bitmap) == "Switch Camera View");
+        CHECK(kind_of(item) == "control");
+        CHECK(label_of(item) == "Camera Setting");
+        // No tooltip, or only a setting's parameter name line, names nothing.
+        CHECK(kind_of(plain).empty());
+        CHECK(label_of(plain).empty());
+        CHECK(kind_of(field).empty());
+        CHECK(label_of(field).empty());
+        // An icon is not the label of the field on its row.
+        CHECK(label_of(edit).empty());
+
+        // A click on either runs the handler a person's click would.
+        int pressed = 0;
+        bitmap->Bind(wxEVT_LEFT_DOWN, [&](wxMouseEvent&) { ++pressed; });
+        item->Bind(wxEVT_LEFT_DOWN, [&](wxMouseEvent&) { pressed += 10; });
+        ModalTracker modals;
+        UiInspector  inspector(modals, [] { return uint64_t(1); });
+        UiTarget     target;
+        target.window = bitmap;
+        inspector.click(target, ClickOptions{});
+        CHECK(pressed == 1);
+        target.window = item;
+        inspector.click(target, ClickOptions{});
+        CHECK(pressed == 11);
     }
 }
 

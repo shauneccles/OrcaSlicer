@@ -374,7 +374,7 @@ private:
         if (kind == "list")
             return list(w);
         if (kind == "label" || kind == "control")
-            return content(w, into_u8(w->GetLabel()));
+            return content(w, into_u8(own_label(w)));
         return std::nullopt;
     }
 
