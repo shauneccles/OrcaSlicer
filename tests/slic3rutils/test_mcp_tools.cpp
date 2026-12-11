@@ -373,6 +373,33 @@ TEST_CASE("preset_export takes the folder of its dialog and has no silent form",
     CHECK_THAT(argument_error(*export_, silent), Catch::Matchers::ContainsSubstring("silent"));
 }
 
+TEST_CASE("the custom camera source is read by printer_camera_get and set by printer_camera_set", "[Mcp]")
+{
+    const NativeCommand* get = NativeCommands::find("printer_camera_get");
+    const NativeCommand* set = NativeCommands::find("printer_camera_set");
+    REQUIRE(get != nullptr);
+    REQUIRE(set != nullptr);
+
+    CHECK(get->read_only);
+    CHECK(get->input_schema.at("properties").empty());
+    json none = json::object();
+    CHECK(argument_error(*get, none).empty());
+
+    CHECK_FALSE(set->read_only);
+    CHECK(set->operations == std::vector<std::string>{"set_camera_source"});
+    CHECK(set->input_schema.at("properties").at("custom_source").at("type") == "string");
+    CHECK(set->input_schema.at("properties").at("enabled").at("type") == "boolean");
+    CHECK_FALSE(set->input_schema.contains("required"));
+    json both{{"custom_source", "http://cam/stream"}, {"enabled", true}};
+    CHECK(argument_error(*set, both).empty());
+    json flag{{"enabled", false}};
+    CHECK(argument_error(*set, flag).empty());
+    json not_a_flag{{"enabled", "yes"}};
+    CHECK_FALSE(argument_error(*set, not_a_flag).empty());
+    json other_name{{"url", "http://cam/stream"}};
+    CHECK_FALSE(argument_error(*set, other_name).empty());
+}
+
 TEST_CASE("the filament commands take the filaments they mix or open their dialog without them, and the slot a deleted one merges into",
           "[Mcp]")
 {

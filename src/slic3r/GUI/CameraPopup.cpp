@@ -15,6 +15,8 @@
 #include "slic3r/GUI/Widgets/RadioBox.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/TextInput.hpp"
+#include "slic3r/GUI/Operations/CameraOps.hpp"
+#include "slic3r/GUI/Operations/Outcome.hpp"
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 #include <string>
@@ -144,9 +146,7 @@ CameraPopup::CameraPopup(wxWindow *parent)
     m_custom_camera_input_confirm->SetCornerRadius(FromDIP(12));
     m_custom_camera_input_confirm->Bind(wxEVT_BUTTON, &CameraPopup::on_camera_source_changed, this);
 
-    const std::string custom_source = wxGetApp().app_config->get("camera", "custom_source");
-    m_custom_camera_input->GetTextCtrl()->SetValue(wxString::FromUTF8(custom_source));
-    set_custom_cam_button_state(!custom_source.empty() && wxGetApp().app_config->get("camera", "enable_custom_source") == "true");
+    sync_custom_source();
 
     top_sizer->Add(m_custom_camera_hint, 0, wxALIGN_CENTER_VERTICAL | wxALIGN_LEFT | wxALL, FromDIP(5));
     top_sizer->Add(0, 0, wxALL, 0);
@@ -222,15 +222,18 @@ void CameraPopup::on_switch_recording(wxCommandEvent& event)
 void CameraPopup::on_camera_source_changed(wxCommandEvent& event)
 {
     const std::string url = boost::algorithm::trim_copy(std::string(m_custom_camera_input->GetTextCtrl()->GetValue().ToUTF8().data()));
-    if (!m_custom_camera_enabled && url.empty())
+    Ops::CameraSourceChange change;
+    change.enabled = !m_custom_camera_enabled;
+    if (*change.enabled)
+        change.url = url;
+    const Ops::Outcome<Ops::CameraSource> stored = Ops::store_camera_source(*wxGetApp().app_config, change, custom_source_supported());
+    if (!stored)
         return;
+    m_synced_source = stored.value();
 
-    set_custom_cam_button_state(!m_custom_camera_enabled);
-    if (m_custom_camera_enabled) {
+    set_custom_cam_button_state(*change.enabled);
+    if (m_custom_camera_enabled)
         m_custom_camera_input->GetTextCtrl()->SetValue(wxString::FromUTF8(url));
-        wxGetApp().app_config->set("camera", "custom_source", url);
-    }
-    wxGetApp().app_config->set("camera", "enable_custom_source", m_custom_camera_enabled);
 
     wxCommandEvent evt(EVT_CAM_SOURCE_CHANGE);
     evt.SetEventObject(this);
@@ -255,6 +258,18 @@ std::string CameraPopup::custom_source_url()
     if (!url.empty() && url.find("://") == std::string::npos)
         url = "http://" + url;
     return url;
+}
+
+// Shows the stored source where it differs from the one the popup last showed or stored: another caller
+// (printer_camera_set) may have changed it, and a URL a person is typing is left alone otherwise.
+void CameraPopup::sync_custom_source()
+{
+    const Ops::CameraSource source = Ops::camera_source(*wxGetApp().app_config);
+    if (m_synced_source && m_synced_source->url == source.url && m_synced_source->enabled == source.enabled)
+        return;
+    m_synced_source = source;
+    m_custom_camera_input->GetTextCtrl()->SetValue(wxString::FromUTF8(source.url));
+    set_custom_cam_button_state(source.enabled);
 }
 
 void CameraPopup::set_custom_cam_button_state(bool state)
@@ -445,6 +460,7 @@ void CameraPopup::check_func_supported(MachineObject *obj2)
 void CameraPopup::update(bool vcamera_streaming)
 {
     if (!m_obj) return;
+    sync_custom_source();
     m_switch_recording->SetValue(m_obj->camera_recording_when_printing);
     sync_resolution_setting(m_obj->camera_resolution);
     sync_vcamera_state(vcamera_streaming);

@@ -4,14 +4,19 @@
 // printer, and printer_test_host asks the printer's print host whether it answers, as the Test button of its
 // connection dialog does. What is printed or sent is left to the dialog, which a client answers with the dialog
 // tools. printer_status reads what the Device tab shows of the printer it is connected to, and print_pause,
-// print_resume and print_stop send that printer the tab's job commands.
+// print_resume and print_stop send that printer the tab's job commands. printer_camera_get and printer_camera_set read
+// and change the custom camera source of the Device tab's camera settings.
 
 #include "slic3r/GUI/Mcp/McpTools.hpp"
 #include "slic3r/GUI/CommandCatalog.hpp"
 #include "slic3r/GUI/CommandTypes.hpp"
+#include "slic3r/GUI/CameraPopup.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/Mcp/WebPages.hpp"
 #include "slic3r/GUI/NativeCommandMenuItems.hpp"
 #include "slic3r/GUI/NativeCommands.hpp"
+#include "slic3r/GUI/Operations/CameraOps.hpp"
 #include "slic3r/GUI/Operations/InstallOps.hpp"
 #include "slic3r/GUI/Operations/Outcome.hpp"
 #include "slic3r/GUI/Operations/PrinterOps.hpp"
@@ -149,6 +154,13 @@ NativeCommand job_command(const char* name, const char* title, Ops::JobCommand c
     job.open_world = true;
     job.examples   = json::parse(examples);
     return reaching({"send_job_command"}, std::move(job));
+}
+
+// printer_camera_get's reply, which printer_camera_set gives after its change: the URL as stored but for credentials in it,
+// which never reach an agent's transcript.
+json camera_source_reply(const Ops::CameraSource& source, bool supported)
+{
+    return {{"custom_source", redact_url(source.url)}, {"enabled", source.enabled}, {"supported", supported}};
 }
 
 json plates_prop(const char* all)
@@ -416,6 +428,62 @@ void register_printer_tools(CommandCatalog& catalog)
     status.examples = json::parse(R"json([
         {"title": "Read the connected printer's state and temperatures", "calls": [{"tool": "printer_status", "args": {}}]}])json");
     catalog.add(std::move(status));
+
+    NativeCommand camera_get = inspect_tool(
+        "printer_camera_get", L("Camera source"),
+        "Read the custom camera source of the Device tab's camera settings (the Camera Setting button's popup), without "
+        "changing anything. Reply: `custom_source`, the stored URL, \"\" where none is stored, with the values of any "
+        "credential parameters and the user and password of the address replaced by REDACTED; enabled, as the popup shows "
+        "its button: a URL is stored and the source is enabled, so the button reads Disable and the Device tab shows the "
+        "URL instead of the printer's own stream; and supported, whether this app offers the source, which only the Bambu "
+        "Lab printer agent does. Liveview Retry, Auto-record Monitoring, Go Live and the resolution are not read.",
+        object_schema({}), [](const json&, ToolContext& ctx) {
+            return ToolResult::ok(ctx.run_ui(
+                [] { return camera_source_reply(Ops::camera_source(*wxGetApp().app_config), CameraPopup::custom_source_supported()); }));
+        });
+    camera_get.examples = json::parse(R"json([
+        {"title": "Read the custom camera source and whether the Device tab shows it", "calls": [
+            {"tool": "printer_camera_get", "args": {}}]}])json");
+    catalog.add(std::move(camera_get));
+
+    NativeCommand camera_set = reaching(
+        {"set_camera_source"},
+        mutate_tool(
+            "printer_camera_set", L("Set the camera source"),
+            "Set the custom camera source of the Device tab's camera settings, as the popup's field and its Enable and Disable "
+            "button do: custom_source, the URL of an MJPEG stream or of a web page that shows the camera, is trimmed and "
+            "stored, and enabled stores whether the Device tab shows it instead of the printer's own stream, which it then "
+            "does at once, or, where the tab is not built yet, when it is. A URL that stays stored is kept while the source is "
+            "disabled, so `enabled` alone switches it on again. Give at least one. Refused, changing nothing: "
+            "`nothing_to_set` with neither, `no_camera_url` for enabled true with no URL given or stored, which the popup "
+            "ignores, and `camera_source_unsupported` where `printer_camera_get` reads supported false, where the popup hides "
+            "the field. Reply as `printer_camera_get`, read after the change. The Device tab applies it with or without a "
+            "printer connected. Not in the undo history.",
+            object_schema({{"custom_source", prop("string", "The camera's URL, e.g. \"http://192.168.1.10:8080/?action=stream\". "
+                                                             "Without a scheme the Device tab loads it as http.")},
+                           {"enabled", prop("boolean", "Show the source in the Device tab (true) or the printer's own stream "
+                                                       "(false).")}}),
+            [](const json& args, ToolContext& ctx) {
+                Ops::CameraSourceChange change;
+                if (args.contains("custom_source"))
+                    change.url = arg_string(args, "custom_source");
+                if (args.contains("enabled"))
+                    change.enabled = arg_bool(args, "enabled", false);
+                json reply = ctx.run_ui([&] {
+                    const Ops::Outcome<Ops::CameraSource> set = Ops::set_camera_source(change);
+                    if (!set)
+                        throw refused(set.refusal());
+                    return camera_source_reply(set.value(), CameraPopup::custom_source_supported());
+                });
+                settle(ctx);
+                return ToolResult::ok(std::move(reply));
+            }));
+    camera_set.examples = json::parse(R"json([
+        {"title": "Show a camera's stream in the Device tab", "calls": [
+            {"tool": "printer_camera_set", "args": {"custom_source": "http://192.168.1.10:8080/?action=stream", "enabled": true}}]},
+        {"title": "Go back to the printer's own stream, keeping the URL", "calls": [
+            {"tool": "printer_camera_set", "args": {"enabled": false}}]}])json");
+    catalog.add(std::move(camera_set));
 
     catalog.add(job_command(
         "print_pause", L("Pause the print"), Ops::JobCommand::Pause,

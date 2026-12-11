@@ -151,6 +151,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/NativeCommandMenuItems.hpp
     GUI/NativeCommands.cpp
     GUI/NativeCommands.hpp
+    GUI/Operations/CameraOps.cpp
+    GUI/Operations/CameraOps.hpp
     GUI/Operations/ExportOps.cpp
     GUI/Operations/ExportOps.hpp
     GUI/Operations/GizmoOps.cpp

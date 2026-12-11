@@ -284,6 +284,8 @@ with the same preference. `filament_sync_ams` refuses a printer of another model
 | `printer_send` | Open the dialog the Print button's Send opens: a Bambu printer's storage dialog, or the print host's upload dialog | `plates` |
 | `printer_test_host` | Ask the printer's print host whether it answers, as the connection dialog's Test button does |  |
 | `printer_status` | What the Device tab shows of the printer it is connected to: state, progress, layers, the file, temperatures |  |
+| `printer_camera_get` | The Device tab's custom camera source: its URL (credentials redacted), whether it is enabled, whether the app offers it |  |
+| `printer_camera_set` | Set the custom camera source, as the camera settings popup's field and Enable/Disable button do, and have the Device tab show it | `custom_source`, `enabled` |
 | `print_pause` | Pause that printer's print, as the Device tab's Pause does |  |
 | `print_resume` | Resume its paused print, as the tab's Resume does |  |
 | `print_stop` | Stop its print, as the tab's Stop does, without the tab's question |  |
@@ -745,6 +747,18 @@ reports, and `printer_status` reads it. `printer_test_host` asks the print host 
 connection settings as they stand; a cloud host that wants a login is a failed test with the host's message, since
 logging in stays in the printer's connection dialog.
 
+`printer_camera_get` and `printer_camera_set` reach the one part of the Device tab's camera settings popup that is an
+app setting: the custom camera source, stored in the app configuration's `camera` section (`custom_source`,
+`enable_custom_source`), which is not a Preferences row, so `preferences_get` does not list it. `custom_source` reads
+with the credentials in the URL redacted. `enabled` is what the popup's button shows: a URL is stored and the flag is
+set. `supported` is true only for a printer of the Bambu Lab printer agent; on any other the popup hides the field
+and `printer_camera_set` is refused (`camera_source_unsupported`). The set stores what the popup's button stores (the URL
+trimmed, the flag) and has the Device tab show or leave the source, as the popup's button does; the tab applies it with or
+without a printer connected, and applies the stored source itself when it is built later. Enabling with no URL given or
+stored is refused (`no_camera_url`), as is a call with neither argument (`nothing_to_set`). Disabling keeps the URL.
+Liveview Retry, which the popup builds only in a build that is not a public release, and Auto-record Monitoring, Go Live
+and the resolution, which are commands sent to the printer, have no command.
+
 ### Every action and the call it makes
 
 An action's id is `orca_command:<key>:orca`, under the key of the menu item it was: a command's own action
@@ -865,23 +879,23 @@ How the actions are made and found is in mcp-server.md, Speed Dial catalog.
 
 Each command runs under a guard (mcp-server.md, Threading):
 
-- **Inspect**, 29 commands: the lists and reads, `app_state`, `app_wait`, `app_log`, `printer_status`,
+- **Inspect**, 30 commands: the lists and reads, `app_state`, `app_wait`, `app_log`, `printer_status`,
   `window_screenshot`, `widget_list`, `replay_export` and the three recording commands. They run behind a
   modal dialog and inside another call.
 - **Recover**, 9 commands: `job_cancel`, `window_set`, `dialog_answer`, `dialog_auto_answer`, and the input
   commands that act on what is on screen, `widget_click`, `widget_set_value`, `keyboard_press`,
   `mouse_gesture` and `webview_run_javascript`. They act on a modal dialog that holds the app; aimed outside
   the topmost dialog, the input commands are held to the mutate rules.
-- **Mutate**, the other 97. A call is refused while a modal dialog is open, or while it would run inside
+- **Mutate**, the other 98. A call is refused while a modal dialog is open, or while it would run inside
   another call's nested loop, and changes to the project are refused while a slice, an export or a
   background job holds it.
 
 Access labels, which `tools/list` sends as MCP's annotations (mcp-server.md, Tool catalog, says why each is
 set as it is):
 
-- **read_only**, 25 commands: `tool_list`, `tool_describe`, `action_list`, `app_state`, `app_wait`, `app_log`,
+- **read_only**, 26 commands: `tool_list`, `tool_describe`, `action_list`, `app_state`, `app_wait`, `app_log`,
   `preferences_get`, `project_get_settings`, `filament_list`, `object_list`, `plate_get_settings`, `plate_list`,
-  `plate_slice_stats`, `preset_list`, `settings_list`, `settings_list_pages`, `settings_get`, `printer_list_models`, `printer_status`,
+  `plate_slice_stats`, `preset_list`, `settings_list`, `settings_list_pages`, `settings_get`, `printer_list_models`, `printer_status`, `printer_camera_get`,
   `plugin_list`, `window_list`, `window_screenshot`, `script_list_api`, `script_describe_api` and `widget_list`. These are idempotent too, and so
   is `dialog_auto_answer`.
 - **destructive**, 3: `preset_delete` and `plugin_uninstall`, whose every call removes what a person made,

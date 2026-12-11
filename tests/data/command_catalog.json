@@ -6892,6 +6892,93 @@
   },
   {
    "completion": "immediate",
+   "description": "Read the custom camera source of the Device tab's camera settings (the Camera Setting button's popup), without changing anything. Reply: `custom_source`, the stored URL, \"\" where none is stored, with the values of any credential parameters and the user and password of the address replaced by REDACTED; enabled, as the popup shows its button: a URL is stored and the source is enabled, so the button reads Disable and the Device tab shows the URL instead of the printer's own stream; and supported, whether this app offers the source, which only the Bambu Lab printer agent does. Liveview Retry, Auto-record Monitoring, Go Live and the resolution are not read.",
+   "destructive": false,
+   "examples": [
+    {
+     "calls": [
+      {
+       "args": {},
+       "tool": "printer_camera_get"
+      }
+     ],
+     "title": "Read the custom camera source and whether the Device tab shows it"
+    }
+   ],
+   "group": "Printers and prints",
+   "guard": "inspect",
+   "has_own_action": false,
+   "idempotent": true,
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "key": "printer_camera_get",
+   "listed": true,
+   "open_world": false,
+   "operations": [],
+   "read_only": true,
+   "title": "Camera source"
+  },
+  {
+   "completion": "immediate",
+   "description": "Set the custom camera source of the Device tab's camera settings, as the popup's field and its Enable and Disable button do: custom_source, the URL of an MJPEG stream or of a web page that shows the camera, is trimmed and stored, and enabled stores whether the Device tab shows it instead of the printer's own stream, which it then does at once, or, where the tab is not built yet, when it is. A URL that stays stored is kept while the source is disabled, so `enabled` alone switches it on again. Give at least one. Refused, changing nothing: `nothing_to_set` with neither, `no_camera_url` for enabled true with no URL given or stored, which the popup ignores, and `camera_source_unsupported` where `printer_camera_get` reads supported false, where the popup hides the field. Reply as `printer_camera_get`, read after the change. The Device tab applies it with or without a printer connected. Not in the undo history.",
+   "destructive": false,
+   "examples": [
+    {
+     "calls": [
+      {
+       "args": {
+        "custom_source": "http://192.168.1.10:8080/?action=stream",
+        "enabled": true
+       },
+       "tool": "printer_camera_set"
+      }
+     ],
+     "title": "Show a camera's stream in the Device tab"
+    },
+    {
+     "calls": [
+      {
+       "args": {
+        "enabled": false
+       },
+       "tool": "printer_camera_set"
+      }
+     ],
+     "title": "Go back to the printer's own stream, keeping the URL"
+    }
+   ],
+   "group": "Printers and prints",
+   "guard": "mutate",
+   "has_own_action": false,
+   "idempotent": false,
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "custom_source": {
+      "description": "The camera's URL, e.g. \"http://192.168.1.10:8080/?action=stream\". Without a scheme the Device tab loads it as http.",
+      "type": "string"
+     },
+     "enabled": {
+      "description": "Show the source in the Device tab (true) or the printer's own stream (false).",
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "key": "printer_camera_set",
+   "listed": true,
+   "open_world": false,
+   "operations": [
+    "set_camera_source"
+   ],
+   "read_only": false,
+   "title": "Set the camera source"
+  },
+  {
+   "completion": "immediate",
    "description": "Pause the print running on the printer the Device tab is connected to, as the tab's Pause button does. Refused: `no_printer_connected` with no printer connected, `printer_state`, naming the state, unless it is RUNNING. The printer's new state arrives when it reports: read it with `printer_status`. Reply: printer (its name), state (the state it was in) and sent. A replay sends the command again.",
    "destructive": false,
    "examples": [

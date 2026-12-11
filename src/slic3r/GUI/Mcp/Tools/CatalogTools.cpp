@@ -295,7 +295,7 @@ const std::map<std::string, ParameterClass>& classes_by_name()
         {"axis_a", kFree}, {"axis_b", kFree}, {"axis_x", kFree}, {"axis_y", kFree}, {"axis_z", kFree}, {"c0", kFree},
         {"c1", kFree}, {"cbore_depth", kFree}, {"cbore_diameter", kFree}, {"center", kFree}, {"code", kFree},
         {"color", kFree}, {"colour", kFree}, {"corner", kFree}, {"count", kFree}, {"crf", kFree},
-        {"csink_angle", kFree}, {"csink_diameter", kFree}, {"ctrl", kFree}, {"damping", kFree}, {"delta", kFree},
+        {"csink_angle", kFree}, {"csink_diameter", kFree}, {"ctrl", kFree}, {"custom_source", kFree}, {"damping", kFree}, {"delta", kFree},
         {"depth", kFree}, {"designation", kFree}, {"diameter", kFree}, {"direction", kFree}, {"distance", kFree},
         {"distance2", kFree}, {"dx", kFree}, {"dy", kFree}, {"dz", kFree}, {"end", kFree}, {"end_angle", kFree},
         {"end_angle_deg", kFree}, {"end_y", kFree}, {"entries", kFree}, {"expr", kFree}, {"filename", kFree},

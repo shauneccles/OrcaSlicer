@@ -10,6 +10,7 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/Mcp/PythonScriptsDialog.hpp"
 #include "slic3r/GUI/NativeCommands.hpp"
+#include "slic3r/GUI/Operations/CameraOps.hpp"
 #include "slic3r/GUI/Operations/ExportOps.hpp"
 #include "slic3r/GUI/Operations/GizmoOps.hpp"
 #include "slic3r/GUI/Operations/InstallOps.hpp"
@@ -1322,6 +1323,72 @@ TEST_CASE("the installed set of a configuration without a filaments section keep
     CHECK(installed_set_from(config, offered).filaments.empty());
 }
 
+TEST_CASE("the custom camera source is stored trimmed and kept when disabled and enabling it needs a URL", "[Operations][Mcp]")
+{
+    Slic3r::AppConfig config;
+    const auto        code = [](const Outcome<CameraSource>& outcome) { return std::string(outcome.refusal().code); };
+
+    // Nothing stored reads as disabled.
+    CHECK(camera_source(config).url.empty());
+    CHECK_FALSE(camera_source(config).enabled);
+
+    SECTION("a call that gives neither the URL nor the flag is refused")
+    {
+        const Outcome<CameraSource> none = store_camera_source(config, {}, true);
+        REQUIRE_FALSE(none);
+        CHECK(code(none) == "nothing_to_set");
+    }
+    SECTION("enabling with no URL given or stored is refused and stores nothing")
+    {
+        CHECK(code(store_camera_source(config, {std::nullopt, true}, true)) == "no_camera_url");
+        CHECK(code(store_camera_source(config, {std::string("  \t"), true}, true)) == "no_camera_url");
+        CHECK_FALSE(config.has_section("camera"));
+    }
+    SECTION("a source the printer agent does not offer is refused and stores nothing")
+    {
+        const Outcome<CameraSource> refused = store_camera_source(config, {std::string("http://cam/stream"), true}, false);
+        REQUIRE_FALSE(refused);
+        CHECK(code(refused) == "camera_source_unsupported");
+        CHECK_FALSE(config.has_section("camera"));
+    }
+    SECTION("the URL is trimmed and stored, and enabled stores the flag")
+    {
+        const Outcome<CameraSource> enabled = store_camera_source(config, {std::string("  http://cam/stream \n"), true}, true);
+        REQUIRE(enabled);
+        CHECK(enabled.value().url == "http://cam/stream");
+        CHECK(enabled.value().enabled);
+        CHECK(config.get("camera", "custom_source") == "http://cam/stream");
+        CHECK(config.get("camera", "enable_custom_source") == "true");
+    }
+    SECTION("disabling keeps the URL, and enabled alone switches a stored URL on again")
+    {
+        REQUIRE(store_camera_source(config, {std::string("http://cam/stream"), true}, true));
+        const Outcome<CameraSource> off = store_camera_source(config, {std::nullopt, false}, true);
+        REQUIRE(off);
+        CHECK(off.value().url == "http://cam/stream");
+        CHECK_FALSE(off.value().enabled);
+        CHECK(config.get("camera", "enable_custom_source") == "false");
+
+        const Outcome<CameraSource> on = store_camera_source(config, {std::nullopt, true}, true);
+        REQUIRE(on);
+        CHECK(on.value().url == "http://cam/stream");
+        CHECK(on.value().enabled);
+    }
+    SECTION("a URL given alone changes the URL and leaves the flag")
+    {
+        REQUIRE(store_camera_source(config, {std::string("http://cam/one"), true}, true));
+        const Outcome<CameraSource> other = store_camera_source(config, {std::string(" http://cam/two "), std::nullopt}, true);
+        REQUIRE(other);
+        CHECK(other.value().url == "http://cam/two");
+        CHECK(other.value().enabled);
+    }
+    SECTION("a flag stored with no URL reads as disabled")
+    {
+        config.set("camera", "enable_custom_source", true);
+        CHECK_FALSE(camera_source(config).enabled);
+    }
+}
+
 TEST_CASE("a call names a printer model by its name, its vendor where two have it, and its nozzles", "[Operations]")
 {
     const std::vector<PrinterModel> known = {{"BBL", kX1C, {"0.4", "0.6"}, {}},
@@ -2061,6 +2128,7 @@ const std::set<std::string> kOperations = {
     "set_preferences",    "set_plugin_enabled",   "uninstall_plugin",     "reload_plugin",    "start_plugin_refresh",
     "reorder_objects",    "sync_filaments_from_ams", "open_gizmo",           "cut_object",
     "lay_on_face",        "set_brim_ears",        "test_print_host",      "send_job_command",
+    "set_camera_source",
 };
 
 // What an exception is, so that the reason reads the same for every entry of a kind.

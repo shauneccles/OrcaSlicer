@@ -26,6 +26,8 @@
 #include "Widgets/PopupWindow.hpp"
 #include "Widgets/Button.hpp"
 #include "Widgets/TextInput.hpp"
+#include "slic3r/GUI/Operations/CameraOps.hpp"
+#include <optional>
 
 namespace Slic3r {
 namespace GUI {
@@ -73,6 +75,7 @@ protected:
     void on_set_resolution();
     void sdcard_absent_hint();
     void on_camera_source_changed(wxCommandEvent& event);
+    void sync_custom_source();
     void set_custom_cam_button_state(bool state);
 
     wxWindow *  create_item_radiobox(wxString title, wxWindow *parent, wxString tooltip, int padding_left);
@@ -98,6 +101,7 @@ private:
     TextInput* m_custom_camera_input;
     Button* m_custom_camera_input_confirm;
     bool m_custom_camera_enabled{ false };
+    std::optional<Ops::CameraSource> m_synced_source;
     wxStaticText* m_text_resolution;
     wxWindow* m_resolution_options[RESOLUTION_OPTIONS_NUM];
     wxScrolledWindow *m_panel;
